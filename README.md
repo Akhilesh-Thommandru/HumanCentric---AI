@@ -81,6 +81,7 @@
 ## 🚀 Running the Application
 
 The application is running live:
+- **At Vercel:**(https://humancentric-ai.vercel.app)
 - **Local URL:** [http://localhost:5173/](http://localhost:5173/)
 - **Build command:** `npm run build`
 - **Development server command:** `npm run dev -- --host --port 5173`
