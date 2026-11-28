@@ -1,173 +1,292 @@
-import React, { useState, useEffect } from 'react';
-import { BarChart3, Volume2, Sparkles, Trophy, AlertCircle, Award, Target, CheckCircle2, TrendingUp, Lightbulb, Compass, FileCheck } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Volume2,
+  VolumeX,
+  Trophy,
+  Lightbulb,
+  AlertCircle,
+  Compass,
+  BarChart2,
+} from 'lucide-react';
 import { voiceService } from '../services/voiceService';
 import { aiService } from '../services/aiService';
+import PageHeader from './ui/PageHeader';
+import Button from './ui/Button';
+import EmptyState from './ui/EmptyState';
+import { CATEGORY_META, getCategoryMeta } from '../utils/categoryMeta';
 
-export default function WeeklyInsights({ memories, activePersona }) {
+export default function WeeklyInsights({ memories = [], activePersona }) {
   const [summary, setSummary] = useState(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+
   const agentName = activePersona?.name || 'KUBERA';
+  const isFemale = activePersona?.gender === 'female';
 
   useEffect(() => {
     const data = aiService.generateWeeklySummary();
     setSummary(data);
   }, [memories]);
 
-  const playWeeklyReflection = () => {
+  const categoryBreakdown = useMemo(() => {
+    const keys = Object.keys(CATEGORY_META);
+    const rows = keys
+      .map((key) => {
+        const items = memories.filter((m) => m.category === key);
+        const completed = items.filter((m) => m.status === 'completed').length;
+        const active = items.length - completed;
+        return {
+          key,
+          label: getCategoryMeta(key).label,
+          barColor: getCategoryMeta(key).barColor,
+          total: items.length,
+          completed,
+          active,
+        };
+      })
+      .filter((r) => r.total > 0)
+      .sort((a, b) => b.total - a.total);
+
+    const maxTotal = rows.reduce((max, r) => Math.max(max, r.total), 0);
+    return { rows, maxTotal };
+  }, [memories]);
+
+  const toggleWeeklyReflection = () => {
     if (!summary || !summary.voiceSummary) return;
+    if (isSpeaking) {
+      voiceService.stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
     voiceService.speak(summary.voiceSummary, {
       onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false)
+      onEnd: () => setIsSpeaking(false),
+      onError: () => setIsSpeaking(false),
     });
   };
 
   if (!summary) return null;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="surface-card rounded-xl p-5 border border-[#202738]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-[11px] font-semibold text-indigo-400 tracking-wider">
-                HUMANCENTRIC OS // RETROSPECTIVE 07
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#161c27] text-slate-400 border border-[#222a3d]">
-                WEEKLY AUDIT
-              </span>
+    <div className="space-y-8 animate-fade-in">
+      <PageHeader
+        eyebrow="Weekly reflection"
+        title="Weekly Review"
+        description="An honest look at what you finished, what you learned, and where to focus next—computed directly from your saved memories."
+        actions={
+          <Button
+            variant={isSpeaking ? 'coral' : isFemale ? 'botanical' : 'primary'}
+            size="md"
+            onClick={toggleWeeklyReflection}
+          >
+            {isSpeaking ? (
+              <>
+                <VolumeX className="w-4 h-4" />
+                <span>Stop reflection</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-4 h-4" />
+                <span>Listen to reflection</span>
+              </>
+            )}
+          </Button>
+        }
+      />
+
+      {/* Editorial Spoken Reflection + Real Summary Numbers */}
+      <section className="hc-surface rounded-3xl p-6 sm:p-8 space-y-6">
+        <div className="flex items-start gap-4">
+          <div
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center font-display font-semibold text-base text-white shrink-0 ${
+              isFemale ? 'bg-botanical' : 'bg-cobalt'
+            }`}
+          >
+            {agentName.charAt(0)}
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink-muted">
+              {agentName}’s weekly summary
             </div>
-            <h2 className="text-lg font-bold text-white tracking-tight">
-              Academic Velocity & Retrospective
-            </h2>
-            <p className="text-xs text-[#7b8ca5] mt-0.5">
-              Synthesis of milestones reached, concepts retained, and strategic directives for next week.
+            <p className="font-display text-lg sm:text-xl text-ink leading-relaxed">
+              “{summary.voiceSummary}”
             </p>
           </div>
-
-          <button
-            onClick={playWeeklyReflection}
-            className="btn-tactile flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-mono text-xs font-semibold self-start sm:self-center"
-          >
-            <Volume2 className="w-3.5 h-3.5" />
-            <span>{isSpeaking ? 'DEBRIEF PLAYING...' : 'PLAY VOICE RETROSPECTIVE'}</span>
-          </button>
         </div>
 
-        {/* Voice Retrospective Script Box */}
-        {summary.voiceSummary && (
-          <div className="mt-4 p-3.5 rounded-lg bg-[#131825] border border-[#222c42] text-xs font-mono">
-            <div className="text-[10px] text-indigo-400 mb-1 flex items-center gap-1 font-semibold">
-              <Volume2 className="w-3 h-3" />
-              {agentName} WEEKLY DEBRIEF TRANSCRIPT
+        <div className="pt-5 border-t border-stone grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div>
+            <div className="text-xs text-ink-muted">Completed activities</div>
+            <div className="font-display text-2xl sm:text-3xl font-semibold text-ink mt-1">
+              {summary.activitiesCompletedCount}
             </div>
-            <p className="text-[#cbd5e1] italic font-sans leading-relaxed">
-              "{summary.voiceSummary}"
+          </div>
+          <div>
+            <div className="text-xs text-ink-muted">Assignments finished</div>
+            <div className="font-display text-2xl sm:text-3xl font-semibold text-botanical mt-1">
+              {summary.assignmentsFinishedCount}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs text-ink-muted">Still pending</div>
+            <div className="font-display text-2xl sm:text-3xl font-semibold text-coral-deep mt-1">
+              {summary.pendingCount}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs text-ink-muted">Achievements logged</div>
+            <div className="font-display text-2xl sm:text-3xl font-semibold text-cobalt mt-1">
+              {summary.achievementsCount}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Real Memory Distribution by Category */}
+      <section className="hc-surface rounded-3xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-ink">
+              Where your time went
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Distribution of all {memories.length} recorded entries across categories.
             </p>
+          </div>
+          <div className="flex items-center gap-4 text-xs text-ink-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-botanical" />
+              Completed
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-coral" />
+              Active / pending
+            </span>
+          </div>
+        </div>
+
+        {categoryBreakdown.rows.length === 0 ? (
+          <EmptyState
+            icon={BarChart2}
+            title="No recorded activity yet"
+            description="Once you log classes, assignments, or projects, your real activity breakdown will appear here."
+          />
+        ) : (
+          <div className="space-y-3.5">
+            {categoryBreakdown.rows.map((row) => {
+              const completedWidth =
+                categoryBreakdown.maxTotal > 0
+                  ? (row.completed / categoryBreakdown.maxTotal) * 100
+                  : 0;
+              const activeWidth =
+                categoryBreakdown.maxTotal > 0
+                  ? (row.active / categoryBreakdown.maxTotal) * 100
+                  : 0;
+
+              return (
+                <div key={row.key} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-ink">{row.label}</span>
+                    <span className="font-mono text-ink-muted">
+                      {row.total} {row.total === 1 ? 'entry' : 'entries'}
+                      {row.active > 0 ? ` (${row.active} open)` : ''}
+                    </span>
+                  </div>
+
+                  <div className="h-3 rounded-full bg-surface-muted overflow-hidden flex gap-0.5 p-0.5">
+                    {row.completed > 0 && (
+                      <div
+                        className="h-full rounded-full bg-botanical transition-all"
+                        style={{ width: `${completedWidth}%` }}
+                        title={`${row.completed} completed`}
+                      />
+                    )}
+                    {row.active > 0 && (
+                      <div
+                        className="h-full rounded-full bg-coral transition-all"
+                        style={{ width: `${activeWidth}%` }}
+                        title={`${row.active} active or pending`}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Telemetry Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="surface-base rounded-xl p-4 border border-[#1e2535]">
-          <div className="flex items-center justify-between text-[11px] font-mono text-[#667791]">
-            <span>ACTIVITIES COMPLETED</span>
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-white mt-1.5">
-            {summary.activitiesCompletedCount}
-          </div>
-          <div className="text-[10px] font-mono text-emerald-400 mt-1 flex items-center gap-1">
-            <TrendingUp className="w-2.5 h-2.5" /> STEADY CADENCE
-          </div>
-        </div>
+      {/* Two-Column Editorial Reflection */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Highlights & Challenges */}
+        <section className="hc-surface rounded-3xl p-5 sm:p-6 space-y-4">
+          <h2 className="font-display text-lg font-semibold text-ink pb-3 border-b border-stone">
+            Wins, concepts &amp; blockers
+          </h2>
 
-        <div className="surface-base rounded-xl p-4 border border-[#1e2535]">
-          <div className="flex items-center justify-between text-[11px] font-mono text-[#667791]">
-            <span>ASSIGNMENTS SUBMITTED</span>
-            <FileCheck className="w-3.5 h-3.5 text-indigo-400" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-white mt-1.5">
-            {summary.assignmentsFinishedCount}
-          </div>
-          <div className="text-[10px] font-mono text-indigo-400 mt-1">
-            VERIFIED DELIVERABLES
-          </div>
-        </div>
+          {summary.achievementsList.length === 0 &&
+          summary.learningHighlights.length === 0 &&
+          summary.challengesList.length === 0 ? (
+            <p className="text-sm text-ink-muted py-4">
+              No achievements, concepts, or blockers recorded yet.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {summary.achievementsList.map((ach, i) => (
+                <li
+                  key={`ach_${i}`}
+                  className="flex items-start gap-3 p-3 rounded-2xl bg-botanical-soft/60 border border-botanical/20"
+                >
+                  <Trophy className="w-4 h-4 text-botanical shrink-0 mt-0.5" />
+                  <span className="text-sm text-ink leading-snug">{ach}</span>
+                </li>
+              ))}
 
-        <div className="surface-base rounded-xl p-4 border border-[#1e2535]">
-          <div className="flex items-center justify-between text-[11px] font-mono text-[#667791]">
-            <span>PENDING QUEUE</span>
-            <Target className="w-3.5 h-3.5 text-amber-400" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-white mt-1.5">
-            {summary.pendingCount}
-          </div>
-          <div className="text-[10px] font-mono text-amber-400 mt-1">
-            SLATED FOR NEXT SPRINT
-          </div>
-        </div>
+              {summary.learningHighlights.map((lrn, i) => (
+                <li
+                  key={`lrn_${i}`}
+                  className="flex items-start gap-3 p-3 rounded-2xl bg-cobalt-soft/60 border border-cobalt/15"
+                >
+                  <Lightbulb className="w-4 h-4 text-cobalt shrink-0 mt-0.5" />
+                  <span className="text-sm text-ink leading-snug">{lrn}</span>
+                </li>
+              ))}
 
-        <div className="surface-base rounded-xl p-4 border border-[#1e2535]">
-          <div className="flex items-center justify-between text-[11px] font-mono text-[#667791]">
-            <span>MILESTONES WON</span>
-            <Trophy className="w-3.5 h-3.5 text-amber-400" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-white mt-1.5">
-            {summary.achievementsCount}
-          </div>
-          <div className="text-[10px] font-mono text-amber-400 mt-1">
-            ACHIEVEMENTS RECORDED
-          </div>
-        </div>
-      </div>
+              {summary.challengesList.map((chg, i) => (
+                <li
+                  key={`chg_${i}`}
+                  className="flex items-start gap-3 p-3 rounded-2xl bg-coral-soft/60 border border-coral/20"
+                >
+                  <AlertCircle className="w-4 h-4 text-coral-deep shrink-0 mt-0.5" />
+                  <span className="text-sm text-ink leading-snug">{chg}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-      {/* Two-Column Deep Dive */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Achievements & Concepts */}
-        <div className="surface-base rounded-xl p-5 border border-[#1e2535] space-y-3">
-          <div className="flex items-center gap-2 pb-2 border-b border-[#181f2c] text-xs font-mono font-semibold text-white">
-            <Award className="w-4 h-4 text-emerald-400" />
-            <span>KNOWLEDGE ACQUIRED & MILESTONES</span>
+        {/* Next Week Focus */}
+        <section className="hc-surface rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-stone">
+            <Compass className="w-4 h-4 text-cobalt" />
+            <h2 className="font-display text-lg font-semibold text-ink">
+              Focus for next week
+            </h2>
           </div>
 
-          <div className="space-y-2">
-            {summary.achievementsList.map((ach, i) => (
-              <div key={i} className="p-3 rounded-lg bg-[#0e121a] border border-[#1d2536] text-xs flex items-start gap-2.5">
-                <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                <span className="text-[#cbd5e1] font-sans font-medium">{ach}</span>
-              </div>
-            ))}
-            {summary.learningHighlights.map((lrn, i) => (
-              <div key={i} className="p-3 rounded-lg bg-[#0e121a] border border-[#1d2536] text-xs flex items-start gap-2.5">
-                <Lightbulb className="w-3.5 h-3.5 text-indigo-400 shrink-0 mt-0.5" />
-                <span className="text-[#cbd5e1] font-sans font-medium">{lrn}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Strategic Directives */}
-        <div className="surface-base rounded-xl p-5 border border-[#1e2535] space-y-3">
-          <div className="flex items-center gap-2 pb-2 border-b border-[#181f2c] text-xs font-mono font-semibold text-white">
-            <Compass className="w-4 h-4 text-indigo-400" />
-            <span>{agentName} STRATEGIC DIRECTIVES // NEXT WEEK</span>
-          </div>
-
-          <div className="space-y-2">
+          <ol className="space-y-3">
             {summary.suggestions.map((sug, i) => (
-              <div key={i} className="p-3 rounded-lg bg-[#0e121a] border border-[#1d2536] text-xs flex items-start gap-3">
-                <span className="w-5 h-5 rounded bg-[#161c28] border border-[#232b3d] text-indigo-400 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+              <li
+                key={i}
+                className="flex items-start gap-3 p-3.5 rounded-2xl bg-surface-subtle border border-stone"
+              >
+                <span className="w-6 h-6 rounded-full bg-ink text-surface font-mono text-xs font-semibold flex items-center justify-center shrink-0">
                   {i + 1}
                 </span>
-                <p className="text-[#cbd5e1] font-sans leading-relaxed">
-                  {sug}
-                </p>
-              </div>
+                <p className="text-sm text-ink leading-relaxed">{sug}</p>
+              </li>
             ))}
-          </div>
-        </div>
+          </ol>
+        </section>
       </div>
     </div>
   );

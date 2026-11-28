@@ -1,152 +1,238 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Volume2, Sparkles, CheckCircle2, Clock, RefreshCw, Check, ArrowRight, Sun, Sunset, Moon, Sunrise } from 'lucide-react';
+import {
+  Volume2,
+  VolumeX,
+  RefreshCw,
+  Check,
+  Sun,
+  Sunset,
+  Moon,
+  Sunrise,
+} from 'lucide-react';
 import { voiceService } from '../services/voiceService';
 import { aiService } from '../services/aiService';
+import PageHeader from './ui/PageHeader';
+import Button from './ui/Button';
+import Badge from './ui/Badge';
 
-export default function DailyPlanner({ memories, onTaskStatusToggle, activePersona }) {
+function isCurrentBlock(idx) {
+  const hour = new Date().getHours();
+  if (idx === 0) return hour >= 6 && hour < 12;
+  if (idx === 1) return hour >= 12 && hour < 17;
+  if (idx === 2) return hour >= 17 && hour < 20;
+  return hour >= 20 || hour < 6;
+}
+
+export default function DailyPlanner({
+  memories = [],
+  onTaskStatusToggle,
+  activePersona,
+}) {
   const [plan, setPlan] = useState(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const agentName = activePersona?.name || 'KUBERA';
+  const [todayHeading] = useState(() =>
+    new Date().toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+    })
+  );
 
-  useEffect(() => {
-    generatePlan();
-  }, [memories]);
+  const agentName = activePersona?.name || 'KUBERA';
+  const isFemale = activePersona?.gender === 'female';
 
   const generatePlan = () => {
     const generated = aiService.generateDailyPlan();
     setPlan(generated);
   };
 
-  const playMorningBriefing = () => {
+  useEffect(() => {
+    generatePlan();
+  }, [memories]);
+
+  const toggleMorningBriefing = () => {
     if (!plan || !plan.voiceBriefing) return;
+    if (isSpeaking) {
+      voiceService.stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
     voiceService.speak(plan.voiceBriefing, {
       onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false)
+      onEnd: () => setIsSpeaking(false),
+      onError: () => setIsSpeaking(false),
     });
   };
 
   const getSlotIcon = (idx) => {
-    if (idx === 0) return <Sunrise className="w-4 h-4 text-amber-400" />;
-    if (idx === 1) return <Sun className="w-4 h-4 text-cyan-400" />;
-    if (idx === 2) return <Sunset className="w-4 h-4 text-indigo-400" />;
-    return <Moon className="w-4 h-4 text-slate-400" />;
+    if (idx === 0) return Sunrise;
+    if (idx === 1) return Sun;
+    if (idx === 2) return Sunset;
+    return Moon;
+  };
+
+  const getPriorityTone = (priority) => {
+    if (priority === 'critical') return 'coral';
+    if (priority === 'high') return 'cobalt';
+    return 'neutral';
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header & Voice Briefing */}
-      <div className="surface-card rounded-xl p-5 border border-[#202738]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-[11px] font-semibold text-indigo-400 tracking-wider">
-                HUMANCENTRIC OS // CHRONO-PLAN 06
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#161c27] text-slate-400 border border-[#222a3d]">
-                ALGORITHMIC TIMETABLE
-              </span>
-            </div>
-            <h2 className="text-lg font-bold text-white tracking-tight">
-              Personalized Chrono-Schedule
-            </h2>
-            <p className="text-xs text-[#7b8ca5] mt-0.5">
-              Time-blocked academic agenda synthesized from approaching deadlines and pending milestones.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-center">
-            <button
-              onClick={playMorningBriefing}
-              className="btn-tactile flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-mono text-xs font-semibold"
+    <div className="space-y-7 animate-fade-in">
+      <PageHeader
+        eyebrow="Today’s structure"
+        title="Daily Planner"
+        description="A realistic time-blocked rhythm built from your pending assignments, approaching exams, and project work."
+        actions={
+          <>
+            <Button
+              variant={isSpeaking ? 'coral' : isFemale ? 'botanical' : 'primary'}
+              size="md"
+              onClick={toggleMorningBriefing}
             >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>{isSpeaking ? 'BRIEFING IN PROGRESS...' : 'PLAY MORNING BRIEFING'}</span>
-            </button>
+              {isSpeaking ? (
+                <>
+                  <VolumeX className="w-4 h-4" />
+                  <span>Stop briefing</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-4 h-4" />
+                  <span>Play morning briefing</span>
+                </>
+              )}
+            </Button>
 
-            <button
+            <Button
+              variant="secondary"
+              size="md"
               onClick={generatePlan}
-              className="btn-tactile p-2 rounded-lg bg-[#141824] hover:bg-[#1c2233] border border-[#232b3d] text-[#8696ad] hover:text-white"
-              title="Regenerate Agenda"
+              title="Refresh schedule"
+              aria-label="Refresh daily plan"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+              <RefreshCw className="w-4 h-4" />
+            </Button>
+          </>
+        }
+      />
 
-        {/* Morning Briefing Transcription Box */}
-        {plan && plan.voiceBriefing && (
-          <div className="mt-4 p-3.5 rounded-lg bg-[#131825] border border-[#222c42] text-xs font-mono">
-            <div className="text-[10px] text-indigo-400 mb-1 flex items-center gap-1 font-semibold">
-              <Volume2 className="w-3 h-3" />
-              {agentName} MORNING BRIEFING TRANSCRIPT
+      {/* Editorial Morning Briefing */}
+      {plan?.voiceBriefing && (
+        <section className="hc-surface rounded-3xl p-5 sm:p-6 flex items-start gap-4">
+          <div
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center font-display font-semibold text-base text-white shrink-0 ${
+              isFemale ? 'bg-botanical' : 'bg-cobalt'
+            }`}
+          >
+            {agentName.charAt(0)}
+          </div>
+          <div className="space-y-1">
+            <div className="text-xs font-semibold text-ink-muted">
+              {agentName}’s morning briefing
             </div>
-            <p className="text-[#cbd5e1] italic font-sans leading-relaxed">
-              "{plan.voiceBriefing}"
+            <p className="font-display text-base sm:text-lg text-ink leading-relaxed italic">
+              “{plan.voiceBriefing}”
             </p>
           </div>
-        )}
-      </div>
+        </section>
+      )}
 
-      {/* Time-Blocked Agenda Feed */}
-      {plan && plan.schedule && (
-        <div className="space-y-3">
-          <div className="text-xs font-mono text-[#788ca6] uppercase font-semibold tracking-wider px-1">
-            SCHEDULED ACADEMIC TIME BLOCKS // TODAY
+      {/* Vertical Day-Arc Timeline */}
+      {plan?.schedule && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-sm font-semibold text-ink">Time blocks</h2>
+            <span className="font-mono text-xs text-ink-muted">
+              {todayHeading}
+            </span>
           </div>
 
-          <div className="surface-base rounded-xl border border-[#1c2230] divide-y divide-[#171d29] overflow-hidden">
-            {plan.schedule.map((block, idx) => (
-              <div
-                key={idx}
-                className="p-4 hover:bg-[#111520] transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4"
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="w-9 h-9 rounded-lg bg-[#131724] border border-[#21293c] flex items-center justify-center shrink-0">
-                    {getSlotIcon(idx)}
-                  </div>
+          <div className="relative pl-6 sm:pl-8 border-l border-stone space-y-4">
+            {plan.schedule.map((block, idx) => {
+              const Icon = getSlotIcon(idx);
+              const isNow = isCurrentBlock(idx);
+              const isHighImpact =
+                block.priority === 'critical' || block.priority === 'high';
 
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-                      <span className="font-semibold text-indigo-400">
-                        {block.timeBlock}
-                      </span>
-                      <span className={`px-1.5 py-0.2 rounded uppercase font-bold ${
-                        block.priority === 'critical' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
-                        block.priority === 'high' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
-                        'bg-slate-700/30 text-slate-300'
-                      }`}>
-                        {block.priority} PRIORITY
-                      </span>
+              return (
+                <div
+                  key={idx}
+                  className={`relative hc-surface rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
+                    isNow
+                      ? isFemale
+                        ? 'border-botanical ring-1 ring-botanical/20 shadow-lift'
+                        : 'border-cobalt ring-1 ring-cobalt/20 shadow-lift'
+                      : isHighImpact
+                      ? 'border-stone-strong'
+                      : ''
+                  }`}
+                >
+                  {/* Timeline Node */}
+                  <span
+                    className={`w-3 h-3 rounded-full border-2 border-canvas absolute -left-[31px] sm:-left-[39px] top-6 ${
+                      isNow
+                        ? 'bg-coral'
+                        : isHighImpact
+                        ? 'bg-cobalt'
+                        : 'bg-stone-strong'
+                    }`}
+                    aria-hidden="true"
+                  />
+
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        isNow
+                          ? 'bg-coral-soft border-coral/30 text-coral-deep'
+                          : 'bg-surface-subtle border-stone text-ink-muted'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
                     </div>
 
-                    <h4 className="text-sm font-semibold text-white tracking-tight mt-1">
-                      {block.focus}
-                    </h4>
-                    <p className="text-xs text-[#7d8fa8] mt-0.5">
-                      {block.activity}
-                    </p>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-medium text-ink">
+                          {block.timeBlock}
+                        </span>
+                        {isNow && <Badge tone="coral">Current block</Badge>}
+                        <Badge tone={getPriorityTone(block.priority)}>
+                          {block.priority} priority
+                        </Badge>
+                      </div>
+
+                      <h3 className="text-[15px] font-semibold text-ink">
+                        {block.focus}
+                      </h3>
+
+                      <p className="text-sm text-ink-muted leading-relaxed">
+                        {block.activity}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="self-end md:self-center shrink-0">
+                    {block.taskId && onTaskStatusToggle ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onTaskStatusToggle(block.taskId)}
+                        className="hover:border-botanical hover:text-botanical"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Mark done</span>
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-ink-subtle">
+                        Suggested focus
+                      </span>
+                    )}
                   </div>
                 </div>
-
-                <div className="self-end md:self-center shrink-0">
-                  {block.taskId && onTaskStatusToggle ? (
-                    <button
-                      onClick={() => onTaskStatusToggle(block.taskId)}
-                      className="btn-tactile px-3 py-1 rounded bg-[#131722] hover:bg-emerald-950/40 border border-[#1e2638] hover:border-emerald-800/40 text-xs font-mono text-[#8b9cb5] hover:text-emerald-300 transition-colors flex items-center gap-1.5"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>RESOLVE</span>
-                    </button>
-                  ) : (
-                    <span className="font-mono text-[10px] text-[#55647a]">
-                      AUTO-SCHEDULED
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

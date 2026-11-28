@@ -1,21 +1,60 @@
 import React, { useState } from 'react';
-import { CheckSquare, Plus, Clock, CheckCircle2, Circle, AlertCircle, Calendar, ArrowRight, Tag, X } from 'lucide-react';
+import {
+  Plus,
+  Clock,
+  Check,
+  X,
+  CheckSquare,
+  Mic,
+  PenLine,
+} from 'lucide-react';
+import PageHeader from './ui/PageHeader';
+import Button from './ui/Button';
+import EmptyState from './ui/EmptyState';
+import { getCategoryMeta, getStatusLabel } from '../utils/categoryMeta';
 
-export default function TaskBoard({ memories, onToggleStatus, onAddTask }) {
+const PRIORITY_STYLES = {
+  critical: 'text-[#9A2F19] bg-[#FBE6E1] border-[#E8B3A7]',
+  high: 'text-coral-deep bg-coral-soft border-coral/25',
+  medium: 'text-ink-muted bg-surface-muted border-stone',
+  low: 'text-ink-subtle bg-surface-subtle border-stone',
+};
+
+export default function TaskBoard({
+  memories = [],
+  onToggleStatus,
+  onAddTask,
+}) {
   const [activeTab, setActiveTab] = useState('all');
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState('assignments');
   const [newDueDate, setNewDueDate] = useState('');
 
-  const tasks = memories.filter(m => m.category === 'assignments' || m.category === 'exams' || m.category === 'projects');
+  const tasks = memories.filter(
+    (m) =>
+      m.category === 'assignments' ||
+      m.category === 'exams' ||
+      m.category === 'projects'
+  );
 
-  const filteredTasks = tasks.filter(t => {
-    if (activeTab === 'pending') return t.status === 'pending';
-    if (activeTab === 'completed') return t.status === 'completed';
-    if (activeTab === 'in_progress') return t.status === 'in_progress';
-    return true;
-  });
+  const filteredTasks = tasks
+    .filter((t) => {
+      if (activeTab === 'pending') return t.status === 'pending';
+      if (activeTab === 'completed') return t.status === 'completed';
+      if (activeTab === 'in_progress') return t.status === 'in_progress';
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.status === 'completed' && b.status !== 'completed') return 1;
+      if (a.status !== 'completed' && b.status === 'completed') return -1;
+      if (a.dueDate && b.dueDate) {
+        return new Date(a.dueDate) - new Date(b.dueDate);
+      }
+      if (a.dueDate) return -1;
+      if (b.dueDate) return 1;
+      return 0;
+    });
 
   const handleCreate = (e) => {
     e.preventDefault();
@@ -24,11 +63,16 @@ export default function TaskBoard({ memories, onToggleStatus, onAddTask }) {
     onAddTask({
       title: newTitle.trim(),
       category: newCategory,
-      type: newCategory === 'assignments' ? 'Assignment' : newCategory === 'exams' ? 'Exam' : 'Project Task',
+      type:
+        newCategory === 'assignments'
+          ? 'Assignment'
+          : newCategory === 'exams'
+          ? 'Exam'
+          : 'Project Task',
       status: 'pending',
       priority: 'high',
       dueDate: newDueDate || null,
-      details: 'Added manually via Action Matrix.'
+      details: 'Added manually in Tasks.',
     });
 
     setNewTitle('');
@@ -38,182 +82,253 @@ export default function TaskBoard({ memories, onToggleStatus, onAddTask }) {
 
   const getCount = (status) => {
     if (status === 'all') return tasks.length;
-    return tasks.filter(t => t.status === status).length;
+    return tasks.filter((t) => t.status === status).length;
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="surface-card rounded-xl p-5 border border-[#202738]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-[11px] font-semibold text-indigo-400 tracking-wider">
-                HUMANCENTRIC OS // REGISTRY 03
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#161c27] text-slate-400 border border-[#222a3d]">
-                ACTION MATRIX
-              </span>
-            </div>
-            <h2 className="text-lg font-bold text-white tracking-tight">
-              Academic Deliverables & Tasks
+    <div className="space-y-7 animate-fade-in">
+      <PageHeader
+        eyebrow="Deliverables"
+        title="Task Board"
+        description="Assignments, exam preparations, and project milestones synced from your voice notes or added here."
+        actions={
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => setIsAdding((prev) => !prev)}
+          >
+            {isAdding ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            <span>{isAdding ? 'Close' : 'New task'}</span>
+          </Button>
+        }
+      />
+
+      {/* Quick-Add Form */}
+      {isAdding && (
+        <form
+          onSubmit={handleCreate}
+          className="hc-surface rounded-2xl p-4 sm:p-5 space-y-4 animate-fade-in"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-ink">
+              Add an academic task
             </h2>
-            <p className="text-xs text-[#7b8ca5] mt-0.5">
-              Live task queue synced with conversation memories.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-center">
-            {/* Status Segments */}
-            <div className="flex items-center bg-[#0d1017] p-1 rounded-lg border border-[#1b2230]">
-              {[
-                { id: 'all', label: 'ALL' },
-                { id: 'pending', label: 'PENDING' },
-                { id: 'in_progress', label: 'IN PROGRESS' },
-                { id: 'completed', label: 'COMPLETED' }
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`btn-tactile px-2.5 py-1 rounded text-[10px] font-mono transition-colors ${activeTab === tab.id
-                    ? 'bg-[#1b2333] text-indigo-300 font-semibold border border-[#2e3b52]'
-                    : 'text-[#6c7d96] hover:text-[#cbd5e1]'
-                    }`}
-                >
-                  {tab.label} ({getCount(tab.id)})
-                </button>
-              ))}
-            </div>
-
             <button
-              onClick={() => setIsAdding(!isAdding)}
-              className="btn-tactile flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-mono font-medium"
+              type="button"
+              onClick={() => setIsAdding(false)}
+              aria-label="Close task form"
+              className="p-1 text-ink-subtle hover:text-ink"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>NEW TASK</span>
+              <X className="w-4 h-4" />
             </button>
           </div>
-        </div>
 
-        {/* Inline Creation Drawer */}
-        {isAdding && (
-          <form onSubmit={handleCreate} className="mt-4 pt-4 border-t border-[#1a2130] space-y-3 animate-fadeIn">
-            <div className="flex items-center justify-between text-[11px] font-mono text-[#8b9bb2]">
-              <span>REGISTER NEW ACADEMIC TASK:</span>
-              <button onClick={() => setIsAdding(false)} className="text-[#55647a] hover:text-white">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <input
+              type="text"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="e.g. Complete Compiler Design LL(1) parsing table"
+              aria-label="Task title"
+              className="md:col-span-6 h-10 bg-surface-subtle border border-stone rounded-xl px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-cobalt"
+              required
+            />
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <input
-                type="text"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="e.g. Complete Compiler Design LL(1) Parsing Table Exercise"
-                className="md:col-span-6 bg-[#0b0e14] border border-[#222a3a] rounded-lg px-3 py-2 text-xs text-white placeholder-[#4b5970] focus:outline-none focus:border-indigo-500 font-sans"
-                required
-              />
+            <select
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+              aria-label="Task category"
+              className="md:col-span-3 h-10 bg-surface-subtle border border-stone rounded-xl px-3 text-sm text-ink focus:outline-none focus:border-cobalt"
+            >
+              <option value="assignments">Assignment</option>
+              <option value="exams">Exam prep</option>
+              <option value="projects">Project / Hackathon</option>
+            </select>
 
-              <select
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                className="md:col-span-3 bg-[#0b0e14] border border-[#222a3a] rounded-lg px-2.5 py-2 text-xs text-[#cbd5e1] focus:outline-none focus:border-indigo-500 font-mono"
+            <input
+              type="date"
+              value={newDueDate}
+              onChange={(e) => setNewDueDate(e.target.value)}
+              aria-label="Due date"
+              className="md:col-span-3 h-10 bg-surface-subtle border border-stone rounded-xl px-3 text-sm text-ink font-mono focus:outline-none focus:border-cobalt"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsAdding(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm">
+              Save task
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* Status Filter Segments */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {[
+          { id: 'all', label: 'All' },
+          { id: 'pending', label: 'Pending' },
+          { id: 'in_progress', label: 'In progress' },
+          { id: 'completed', label: 'Completed' },
+        ].map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`hc-press px-3.5 py-1.5 rounded-full text-xs font-medium border inline-flex items-center gap-1.5 transition-colors ${
+                isSelected
+                  ? 'bg-ink text-surface border-ink'
+                  : 'bg-surface text-ink-muted border-stone hover:border-stone-strong hover:text-ink'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`font-mono text-[11px] ${
+                  isSelected ? 'text-surface/75' : 'text-ink-subtle'
+                }`}
               >
-                <option value="assignments">Assignment</option>
-                <option value="exams">Exam Prep</option>
-                <option value="projects">Project / Hackathon</option>
-              </select>
-
-              <input
-                type="date"
-                value={newDueDate}
-                onChange={(e) => setNewDueDate(e.target.value)}
-                className="md:col-span-3 bg-[#0b0e14] border border-[#222a3a] rounded-lg px-2.5 py-2 text-xs text-[#cbd5e1] focus:outline-none focus:border-indigo-500 font-mono"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setIsAdding(false)}
-                className="btn-tactile px-3 py-1.5 rounded-lg text-xs font-mono text-[#6c7c94] hover:text-white"
-              >
-                CANCEL
-              </button>
-              <button
-                type="submit"
-                className="btn-tactile px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-mono font-medium text-white"
-              >
-                COMMIT DELIVERABLE
-              </button>
-            </div>
-          </form>
-        )}
+                {getCount(tab.id)}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Task Matrix List */}
-      <div className="surface-base rounded-xl border border-[#1c2230] divide-y divide-[#171d29] overflow-hidden">
-        {filteredTasks.length === 0 ? (
-          <div className="p-12 text-center text-[#55657d] font-mono text-xs">
-            NO DELIVERABLES MATCHING CURRENT FILTER
-          </div>
-        ) : (
-          filteredTasks.map((task) => (
-            <div
-              key={task.id}
-              className={`p-4 transition-colors flex items-center justify-between gap-4 ${task.status === 'completed' ? 'bg-[#0b0d13]/60 opacity-60' : 'hover:bg-[#111520]'
+      {/* Task List */}
+      {filteredTasks.length === 0 ? (
+        <EmptyState
+          icon={CheckSquare}
+          title="No tasks in this view"
+          description={
+            activeTab === 'all'
+              ? 'Speak about upcoming assignments or exams in Voice Studio, or add a task directly above.'
+              : `No ${activeTab.replace('_', ' ')} tasks right now.`
+          }
+          action={
+            !isAdding && (
+              <Button variant="secondary" size="sm" onClick={() => setIsAdding(true)}>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add a task</span>
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <div className="hc-surface rounded-2xl divide-y divide-stone overflow-hidden">
+          {filteredTasks.map((task) => {
+            const isCompleted = task.status === 'completed';
+            const meta = getCategoryMeta(task.category);
+            const priorityClass =
+              PRIORITY_STYLES[task.priority] || PRIORITY_STYLES.medium;
+
+            return (
+              <div
+                key={task.id}
+                className={`p-4 sm:px-5 flex items-start justify-between gap-4 transition-colors ${
+                  isCompleted
+                    ? 'bg-surface-subtle/70'
+                    : 'hover:bg-surface-subtle/60'
                 }`}
-            >
-              <div className="flex items-start gap-3.5">
-                <button
-                  onClick={() => onToggleStatus(task.id)}
-                  className={`w-5 h-5 mt-0.5 rounded flex items-center justify-center transition-colors ${task.status === 'completed'
-                    ? 'bg-emerald-600 text-white'
-                    : 'border border-[#344057] hover:border-indigo-400 text-transparent'
+              >
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => onToggleStatus(task.id)}
+                    aria-label={
+                      isCompleted
+                        ? `Mark "${task.title}" as pending`
+                        : `Mark "${task.title}" as completed`
+                    }
+                    className={`hc-press w-6 h-6 mt-0.5 rounded-lg flex items-center justify-center border shrink-0 transition-colors ${
+                      isCompleted
+                        ? 'bg-botanical border-botanical text-white'
+                        : 'bg-surface border-stone-strong hover:border-cobalt text-transparent hover:text-cobalt/50'
                     }`}
-                  title="Toggle status"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                </button>
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                  </button>
 
-                <div>
-                  <h4 className={`text-sm font-semibold tracking-tight ${task.status === 'completed' ? 'line-through text-[#65758d]' : 'text-white'
-                    }`}>
-                    {task.title}
-                  </h4>
+                  <div className="space-y-1.5 min-w-0">
+                    <h3
+                      className={`text-sm sm:text-[15px] font-semibold leading-snug ${
+                        isCompleted
+                          ? 'line-through text-ink-subtle'
+                          : 'text-ink'
+                      }`}
+                    >
+                      {task.title}
+                    </h3>
 
-                  <div className="flex flex-wrap items-center gap-2 mt-1.5 font-mono text-[10px]">
-                    <span className="px-1.5 py-0.2 rounded bg-[#131722] text-[#8192aa] border border-[#1f2638]">
-                      {task.category.toUpperCase()}
-                    </span>
-
-                    {task.dueDate && (
-                      <span className="text-amber-400 flex items-center gap-1">
-                        <Clock className="w-2.5 h-2.5" />
-                        DUE: {task.dueDate}
-                      </span>
+                    {task.details && !isCompleted && (
+                      <p className="text-xs text-ink-muted leading-relaxed">
+                        {task.details}
+                      </p>
                     )}
 
-                    <span className="text-[#51617a]">
-                      ADDED VIA {task.originalText ? 'VOICE' : 'MANUAL'}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.pillClass}`}
+                      >
+                        {meta.label}
+                      </span>
+
+                      {task.priority && !isCompleted && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium border capitalize ${priorityClass}`}
+                        >
+                          {task.priority}
+                        </span>
+                      )}
+
+                      {task.dueDate && (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-coral-deep">
+                          <Clock className="w-3 h-3" />
+                          <span>Due {task.dueDate}</span>
+                        </span>
+                      )}
+
+                      <span className="inline-flex items-center gap-1 text-[11px] text-ink-subtle">
+                        {task.originalText ? (
+                          <>
+                            <Mic className="w-3 h-3" />
+                            <span>Voice</span>
+                          </>
+                        ) : (
+                          <>
+                            <PenLine className="w-3 h-3" />
+                            <span>Manual</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="shrink-0 font-mono text-[10px]">
-                <span className={`px-2 py-0.5 rounded ${task.status === 'completed' ? 'text-emerald-400 bg-emerald-950/40 border border-emerald-800/30' :
-                  task.status === 'pending' ? 'text-amber-400 bg-amber-950/40 border border-amber-800/30' :
-                    'text-indigo-400 bg-indigo-950/40 border border-indigo-800/30'
-                  }`}>
-                  {task.status.toUpperCase()}
+                <span
+                  className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded-full border ${
+                    isCompleted
+                      ? 'bg-botanical-soft text-botanical border-botanical/20'
+                      : task.status === 'in_progress'
+                      ? 'bg-cobalt-soft text-cobalt-deep border-cobalt/20'
+                      : 'bg-surface-muted text-ink-muted border-stone'
+                  }`}
+                >
+                  {getStatusLabel(task.status)}
                 </span>
               </div>
-            </div>
-          ))
-        )}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

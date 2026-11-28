@@ -7,7 +7,7 @@
  * - Male (KUBERA) & Female (TARA) personas with calibrated pitch, rate, and voice matching
  */
 
-import { VOICE_PERSONAS, getDefaultPersona } from './agentPersonas';
+import { getDefaultPersona } from './agentPersonas';
 
 class VoiceService {
   constructor() {
@@ -19,6 +19,7 @@ class VoiceService {
     this.sourceNode = null;
     this.synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
     this.selectedVoice = null;
+    this.preferredVoiceURI = null;
     this.voiceRate = 1.0;
     this.voicePitch = 1.05;
     this.confidenceThreshold = 0.50;
@@ -57,49 +58,53 @@ class VoiceService {
   matchVoiceForPersona(persona) {
     if (!this.synth) return;
     const voices = this.synth.getVoices();
-    if (!voices || voices.length === 0) return;
+    if (!voices || voices.length === 0) {
+      this.selectedVoice = null;
+      return;
+    }
 
     this.activePersona = persona || this.activePersona;
     const isFemale = this.activePersona.gender === 'female';
 
-    // Female voice match candidates
-    const femaleVoiceNames = ['zira', 'heera', 'female', 'samantha', 'victoria', 'karen', 'veena', 'priya', 'kalpana', 'geeta', 'natural'];
-    // Male voice match candidates
-    const maleVoiceNames = ['david', 'george', 'ravi', 'male', 'mark', 'rishi', 'alex', 'daniel', 'richard'];
-
-    let matchedVoice = null;
-
-    if (isFemale) {
-      // 1. Try Indian English Female
-      matchedVoice = voices.find(v => v.lang.includes('en-IN') && femaleVoiceNames.some(n => v.name.toLowerCase().includes(n)));
-      // 2. Try any English Female
-      if (!matchedVoice) {
-        matchedVoice = voices.find(v => v.lang.startsWith('en') && femaleVoiceNames.some(n => v.name.toLowerCase().includes(n)));
-      }
-      // 3. Fallback female
-      if (!matchedVoice) {
-        matchedVoice = voices.find(v => femaleVoiceNames.some(n => v.name.toLowerCase().includes(n)));
-      }
-    } else {
-      // 1. Try Indian English Male
-      matchedVoice = voices.find(v => v.lang.includes('en-IN') && (maleVoiceNames.some(n => v.name.toLowerCase().includes(n)) || !femaleVoiceNames.some(n => v.name.toLowerCase().includes(n))));
-      // 2. Try any English Male
-      if (!matchedVoice) {
-        matchedVoice = voices.find(v => v.lang.startsWith('en') && maleVoiceNames.some(n => v.name.toLowerCase().includes(n)));
-      }
-      // 3. Fallback male
-      if (!matchedVoice) {
-        matchedVoice = voices.find(v => maleVoiceNames.some(n => v.name.toLowerCase().includes(n)));
+    if (this.preferredVoiceURI) {
+      const preferredVoice = voices.find(v => v.voiceURI === this.preferredVoiceURI);
+      if (preferredVoice) {
+        this.selectedVoice = preferredVoice;
+      } else {
+        this.preferredVoiceURI = null;
       }
     }
 
-    // Default fallback to first voice if no specific match
-    this.selectedVoice = matchedVoice || voices[0] || null;
+    if (!this.preferredVoiceURI) {
+      const femaleNames = ['zira', 'samantha', 'victoria', 'karen', 'susan', 'hazel', 'sonia', 'serena', 'female', 'woman'];
+      const maleNames = ['david', 'george', 'mark', 'rishi', 'alex', 'daniel', 'richard', 'male', 'man'];
+      const matchingNames = isFemale ? femaleNames : maleNames;
+      const opposingNames = isFemale ? maleNames : femaleNames;
+      const englishVoices = voices.filter(v => /^en(?:-|$)/i.test(v.lang));
+      const scoreVoice = (voice) => {
+        const name = voice.name.toLowerCase();
+        const british = /^en-gb(?:-|$)/i.test(voice.lang);
+        const genderMatch = matchingNames.some(candidate => name.includes(candidate));
+        const genderMismatch = opposingNames.some(candidate => name.includes(candidate));
+        const natural = /natural|neural|online/i.test(name);
+        return (british ? 100 : 0) + (genderMatch ? 30 : 0) -
+          (genderMismatch ? 40 : 0) + (natural ? 10 : 0) +
+          (voice.localService ? 1 : 0);
+      };
+
+      this.selectedVoice = englishVoices
+        .sort((a, b) => scoreVoice(b) - scoreVoice(a))[0] || null;
+    }
+
     this.voiceRate = this.activePersona.rate || 1.0;
     this.voicePitch = this.activePersona.pitch || (isFemale ? 1.15 : 0.95);
   }
 
   setAgentPersona(persona) {
+    const personaChanged = persona && persona.id !== this.activePersona?.id;
+    if (personaChanged && this.synth && (this.synth.speaking || this.synth.pending)) {
+      this.stopSpeaking();
+    }
     this.activePersona = persona;
     this.matchVoiceForPersona(persona);
   }
@@ -125,7 +130,11 @@ class VoiceService {
     try {
       const voices = this.synth.getVoices();
       const found = voices.find(v => v.voiceURI === voiceURI);
-      if (found) this.selectedVoice = found;
+      if (found) {
+        if (this.synth.speaking || this.synth.pending) this.stopSpeaking();
+        this.preferredVoiceURI = found.voiceURI;
+        this.selectedVoice = found;
+      }
     } catch (e) {
       console.warn("Error setting voice:", e);
     }
@@ -374,19 +383,18 @@ class VoiceService {
     }
 
     try {
-      if (this.synth.speaking || this.synth.pending) {
-        this.synth.cancel();
-      }
-      if (this.synth.paused) {
-        this.synth.resume();
-      }
-
       if (!text || text.trim().length === 0) return;
 
-      const utterance = new SpeechSynthesisUtterance(text);
+      const speechText = text.trim()
+        .replace(/\r\n?/g, '\n')
+        .replace(/([.!?])\s*\n+/g, '$1 ')
+        .replace(/\n{2,}/g, '. ')
+        .replace(/\n/g, ', ');
+      const utterance = new SpeechSynthesisUtterance(speechText);
       if (this.selectedVoice) {
         utterance.voice = this.selectedVoice;
       }
+      utterance.lang = this.selectedVoice?.lang || 'en-GB';
       utterance.rate = this.voiceRate || this.activePersona.rate || 1.0;
       utterance.pitch = this.voicePitch || this.activePersona.pitch || 1.05;
 
@@ -399,12 +407,14 @@ class VoiceService {
       };
 
       utterance.onerror = (e) => {
-        console.warn("TTS warning:", e);
+        const wasCancelled = e.error === 'canceled' || e.error === 'interrupted';
+        if (!wasCancelled) console.warn("TTS warning:", e);
         if (onEnd) onEnd();
-        if (onError) onError(e);
+        if (!wasCancelled && onError) onError(e);
       };
 
       this.synth.speak(utterance);
+      if (this.synth.paused) this.synth.resume();
     } catch (err) {
       console.warn("SpeechSynthesis error:", err);
       if (onEnd) onEnd();
