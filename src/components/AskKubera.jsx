@@ -1,41 +1,89 @@
 import React, { useState } from 'react';
-import { Search, Mic, MicOff, Volume2, Sparkles, CheckCircle2, ShieldCheck, Database, ArrowRight, CornerDownLeft, Terminal, FileText } from 'lucide-react';
+import {
+  Search,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  CornerDownLeft,
+  ShieldCheck,
+  BookOpen,
+  X,
+} from 'lucide-react';
 import { voiceService } from '../services/voiceService';
 import { aiService } from '../services/aiService';
+import PageHeader from './ui/PageHeader';
+import Button from './ui/Button';
+import Badge from './ui/Badge';
+import EmptyState from './ui/EmptyState';
+import { getCategoryMeta, getStatusLabel } from '../utils/categoryMeta';
 
-export default function AskKubera({ memories, activePersona }) {
+export default function AskKubera({ memories = [], activePersona }) {
   const [query, setQuery] = useState('');
   const [isListening, setIsListening] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [response, setResponse] = useState(null);
+  const [speakingId, setSpeakingId] = useState(null);
+  const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(false);
   const [askNotice, setAskNotice] = useState(null);
 
   const agentName = activePersona?.name || 'KUBERA';
+  const isFemale = activePersona?.gender === 'female';
 
   const suggestedQuestions = [
-    { label: "Yesterday's Lectures", text: "What did I study yesterday?" },
-    { label: "Pending Deliverables", text: "Which assignments are still pending?" },
-    { label: "Hackathon Progress", text: "What progress did I make on my hackathon project?" },
-    { label: "Approaching Exams", text: "What deadlines are approaching?" },
-    { label: "Knowledge Acquired", text: "What did I learn last week?" }
+    { label: "Yesterday's classes", text: 'What did I study yesterday?' },
+    { label: 'Pending assignments', text: 'Which assignments are still pending?' },
+    { label: 'Hackathon progress', text: 'What progress did I make on my hackathon project?' },
+    { label: 'Upcoming deadlines', text: 'What deadlines are approaching?' },
+    { label: 'Recent learnings', text: 'What did I learn last week?' },
   ];
 
+  const speakResponse = (entryId, text) => {
+    if (!text) return;
+    if (speakingId === entryId) {
+      voiceService.stopSpeaking();
+      setSpeakingId(null);
+      return;
+    }
+    setSpeakingId(entryId);
+    voiceService.speak(text, {
+      onStart: () => setSpeakingId(entryId),
+      onEnd: () => setSpeakingId(null),
+      onError: () => setSpeakingId(null),
+    });
+  };
+
   const handleSearch = async (textToQuery = query) => {
-    if (!textToQuery || textToQuery.trim().length === 0) return;
+    const trimmed = textToQuery?.trim();
+    if (!trimmed) return;
+
     setLoading(true);
-    setResponse(null);
     setAskNotice(null);
 
-    const result = await aiService.answerMemoryQuery(textToQuery);
-    setLoading(false);
-    setResponse(result);
+    try {
+      const result = await aiService.answerMemoryQuery(trimmed);
+      const entryId = `qa_${Date.now()}`;
+      const newEntry = {
+        id: entryId,
+        question: trimmed,
+        answer: result.answer,
+        matchedMemories: result.matchedMemories || [],
+        askedAt: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
 
-    if (result.answer) {
-      voiceService.speak(result.answer, {
-        onStart: () => setIsSpeaking(true),
-        onEnd: () => setIsSpeaking(false)
-      });
+      setHistory((prev) => [newEntry, ...prev]);
+
+      if (result.answer) {
+        speakResponse(entryId, result.answer);
+      }
+    } catch {
+      setAskNotice(
+        'Could not retrieve memories right now. Please try again.'
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -46,8 +94,9 @@ export default function AskKubera({ memories, activePersona }) {
       return;
     }
 
+    setAskNotice(null);
     voiceService.startListening({
-      onInterim: (text) => setQuery(text),
+      onTranscriptChange: ({ fullText }) => setQuery(fullText),
       onFinal: (text) => {
         setQuery(text);
         setIsListening(false);
@@ -56,101 +105,103 @@ export default function AskKubera({ memories, activePersona }) {
       onError: (err) => {
         setIsListening(false);
         setAskNotice(err);
-      }
+      },
     });
 
     setIsListening(true);
   };
 
-  const replayVoice = () => {
-    if (response && response.answer) {
-      voiceService.speak(response.answer, {
-        onStart: () => setIsSpeaking(true),
-        onEnd: () => setIsSpeaking(false)
-      });
-    }
-  };
-
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="surface-card rounded-xl p-5 border border-[#202738]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-[11px] font-semibold text-indigo-400 tracking-wider">
-                HUMANCENTRIC OS // QUERY CONSOLE 05
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#161c27] text-slate-400 border border-[#222a3d]">
-                DETERMINISTIC RETRIEVAL
-              </span>
-            </div>
-            <h2 className="text-lg font-bold text-white tracking-tight">
-              Acoustic Memory Retrieval Console
-            </h2>
-            <p className="text-xs text-[#7b8ca5] mt-0.5">
-              Query verified previous activities via speech or text. KUBERA strictly quotes stored memories.
-            </p>
-          </div>
+    <div className="space-y-7 animate-fade-in">
+      <PageHeader
+        eyebrow="Grounded recall"
+        title={`Ask ${agentName}`}
+        description={`Search your ${memories.length} saved memories by voice or text. ${agentName} quotes only verified records from your daybook.`}
+        actions={
+          <Badge tone="botanical">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Verified memory lookup
+          </Badge>
+        }
+      />
 
-          <div className="flex items-center gap-2 font-mono text-xs text-emerald-400 bg-emerald-950/30 border border-emerald-800/30 px-3 py-1.5 rounded-lg self-start sm:self-center">
-            <ShieldCheck className="w-4 h-4" />
-            <span>ZERO HALLUCINATION PROTOCOL</span>
-          </div>
-        </div>
-
-        {/* Command Bar */}
-        <div className="mt-5 flex items-center gap-2 bg-[#0a0d13] border border-[#232c40] rounded-lg p-2 focus-within:border-indigo-500 transition-colors">
-          <Terminal className="w-4 h-4 text-indigo-400 ml-2 shrink-0" />
+      {/* Unified Query Desk */}
+      <div className="hc-surface rounded-3xl p-4 sm:p-5 space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSearch();
+          }}
+          className="flex items-center gap-2 bg-surface-subtle border border-stone rounded-2xl p-1.5 focus-within:border-cobalt transition-colors"
+        >
+          <Search className="w-4 h-4 text-ink-subtle ml-3 shrink-0" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            placeholder="Type query or tap mic: 'What did I study yesterday?', 'Which assignments are pending?'"
-            className="flex-1 bg-transparent border-none text-xs text-slate-100 placeholder-[#4c5c75] focus:outline-none px-2 font-mono"
+            placeholder="Ask about a lecture, pending assignment, exam date, or project…"
+            aria-label={`Ask ${agentName} a question`}
+            className="flex-1 min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-subtle focus:outline-none px-2 py-2"
           />
 
           <button
+            type="button"
             onClick={handleVoiceQuery}
-            className={`btn-tactile p-2 rounded-md transition-colors ${
+            aria-label={isListening ? 'Stop voice query' : 'Ask by voice'}
+            title={isListening ? 'Stop listening' : 'Ask by voice'}
+            className={`hc-press w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
               isListening
-                ? 'bg-rose-600 text-white'
-                : 'bg-[#151a26] hover:bg-[#1d2538] text-indigo-400 border border-[#232b3d]'
+                ? 'bg-coral text-white recording-indicator'
+                : 'bg-surface border border-stone text-ink-muted hover:text-ink'
             }`}
-            title="Acoustic Query"
           >
-            {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+            {isListening ? (
+              <MicOff className="w-4 h-4" />
+            ) : (
+              <Mic className="w-4 h-4" />
+            )}
           </button>
 
-          <button
-            onClick={() => handleSearch()}
+          <Button
+            type="submit"
+            variant={isFemale ? 'botanical' : 'primary'}
+            size="md"
             disabled={loading || !query.trim()}
-            className="btn-tactile px-3.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-mono text-xs font-semibold flex items-center gap-1.5"
+            className="rounded-xl shrink-0"
           >
-            <span>{loading ? 'RETRIEVING...' : 'QUERY'}</span>
-            <CornerDownLeft className="w-3 h-3" />
-          </button>
-        </div>
+            <span>{loading ? 'Searching…' : 'Ask'}</span>
+            <CornerDownLeft className="w-3.5 h-3.5" />
+          </Button>
+        </form>
 
         {askNotice && (
-          <div className="mt-3 p-3 rounded-lg bg-[#1a1418] border border-rose-900/40 text-xs font-mono text-rose-300 flex items-center justify-between">
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-coral-soft border border-coral/30 text-xs text-coral-deep flex items-center justify-between gap-2"
+          >
             <span>{askNotice}</span>
-            <button onClick={() => setAskNotice(null)} className="text-slate-400 hover:text-white ml-2">✕</button>
+            <button
+              type="button"
+              onClick={() => setAskNotice(null)}
+              aria-label="Dismiss error"
+              className="p-1"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        {/* Suggested Queries */}
-        <div className="mt-4 flex flex-wrap items-center gap-1.5 pt-3 border-t border-[#171e2c]">
-          <span className="text-[10px] font-mono text-[#5f718a] mr-1">CARTRIDGES:</span>
-          {suggestedQuestions.map((sq, idx) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-ink-subtle mr-1">Try asking:</span>
+          {suggestedQuestions.map((sq) => (
             <button
-              key={idx}
+              key={sq.text}
+              type="button"
               onClick={() => {
                 setQuery(sq.text);
                 handleSearch(sq.text);
               }}
-              className="btn-tactile text-[11px] font-mono px-2.5 py-1 rounded bg-[#0f121a] hover:bg-[#151a26] border border-[#1b2232] text-[#8697af] hover:text-white transition-colors"
+              className="hc-press px-3 py-1 rounded-full text-xs font-medium bg-surface-muted/70 hover:bg-surface-muted border border-stone text-ink-muted hover:text-ink transition-colors"
             >
               {sq.label}
             </button>
@@ -158,62 +209,114 @@ export default function AskKubera({ memories, activePersona }) {
         </div>
       </div>
 
-      {/* Answer Dossier Card */}
-      {response && (
-        <div className="surface-base rounded-xl p-5 border border-[#232c40] space-y-4 animate-fadeIn">
-          <div className="flex items-center justify-between pb-3 border-b border-[#1b2333]">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              <span className="font-mono text-xs font-semibold text-white">
-                {agentName} INTELLIGENCE DOSSIER
-              </span>
-              <span className="font-mono text-[10px] text-[#637590]">
-                TIMESTAMP: {new Date().toLocaleTimeString()}
-              </span>
-            </div>
+      {/* Answers & Grounded Memory Citations */}
+      {history.length === 0 ? (
+        <EmptyState
+          icon={BookOpen}
+          title={`What would you like ${agentName} to recall?`}
+          description="Pick one of the prompts above or ask in your own words. Every answer cites the exact saved entries it found."
+        />
+      ) : (
+        <div className="space-y-5">
+          {history.map((entry, idx) => {
+            const isSpeakingThis = speakingId === entry.id;
+            return (
+              <article
+                key={entry.id}
+                className={`hc-surface rounded-3xl p-5 sm:p-6 space-y-4 animate-fade-in ${
+                  idx > 0 ? 'opacity-90' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone">
+                  <div>
+                    <div className="text-xs text-ink-muted">You asked</div>
+                    <h2 className="font-display text-lg font-semibold text-ink mt-0.5">
+                      “{entry.question}”
+                    </h2>
+                  </div>
 
-            <button
-              onClick={replayVoice}
-              className="btn-tactile flex items-center gap-1.5 px-3 py-1 rounded bg-[#131722] hover:bg-[#1a2130] border border-[#232b3d] text-xs font-mono text-indigo-300 hover:text-white"
-            >
-              <Volume2 className="w-3.5 h-3.5 text-indigo-400" />
-              <span>{isSpeaking ? 'SPEAKING...' : 'REPLAY AUDIO'}</span>
-            </button>
-          </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] text-ink-subtle">
+                      {entry.askedAt}
+                    </span>
+                    <Button
+                      variant={isSpeakingThis ? 'coral' : 'secondary'}
+                      size="sm"
+                      onClick={() => speakResponse(entry.id, entry.answer)}
+                    >
+                      {isSpeakingThis ? (
+                        <>
+                          <VolumeX className="w-3.5 h-3.5" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>Listen</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
 
-          <div className="surface-card rounded-lg p-4 border border-[#20293d]">
-            <p className="text-sm text-[#e2e8f0] leading-relaxed font-sans font-normal">
-              "{response.answer}"
-            </p>
-          </div>
+                <div className="flex items-start gap-3.5">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center font-display font-semibold text-sm text-white shrink-0 mt-0.5 ${
+                      isFemale ? 'bg-botanical' : 'bg-cobalt'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {agentName.charAt(0)}
+                  </div>
+                  <p className="text-[15px] text-ink leading-relaxed">
+                    {entry.answer}
+                  </p>
+                </div>
 
-          {/* Citations & Verified Evidence */}
-          {response.matchedMemories && response.matchedMemories.length > 0 && (
-            <div className="pt-2">
-              <div className="flex items-center gap-1.5 text-xs font-mono text-[#788ba3] mb-2 font-semibold">
-                <Database className="w-3.5 h-3.5 text-indigo-400" />
-                <span>VERIFIED SOURCE CITATIONS ({response.matchedMemories.length} RECORDS):</span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {response.matchedMemories.map((item) => (
-                  <div key={item.id} className="p-3 rounded-lg bg-[#0e121a] border border-[#1d2536] text-xs font-mono">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-semibold text-indigo-300 font-sans">{item.title}</span>
-                      <span className="text-[10px] text-[#55647a]">{item.timestamp?.split('T')[0]}</span>
+                {entry.matchedMemories.length > 0 && (
+                  <div className="pt-3 border-t border-stone space-y-2.5">
+                    <div className="text-xs font-medium text-ink-muted">
+                      Sources from your daybook ({entry.matchedMemories.length})
                     </div>
-                    {item.details && <p className="text-[#788aa3] text-[11px] font-sans mt-0.5 line-clamp-2">{item.details}</p>}
-                    <div className="mt-1.5 flex items-center gap-1.5 text-[9px] text-[#5d6e87]">
-                      <span className="px-1 py-0.2 rounded bg-[#131722] text-[#8ba0be] border border-[#1e2638]">
-                        {item.category.toUpperCase()}
-                      </span>
-                      <span>STATUS: {item.status.toUpperCase()}</span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {entry.matchedMemories.map((item, citeIdx) => {
+                        const meta = getCategoryMeta(item.category);
+                        return (
+                          <div
+                            key={item.id}
+                            className="p-3.5 rounded-2xl bg-surface-subtle border border-stone space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.pillClass}`}
+                              >
+                                <span className="font-mono">[{citeIdx + 1}]</span>
+                                <span>{meta.label}</span>
+                              </span>
+                              <span className="font-mono text-[11px] text-ink-subtle">
+                                {item.timestamp?.split('T')[0]}
+                              </span>
+                            </div>
+                            <div className="text-sm font-semibold text-ink leading-snug">
+                              {item.title}
+                            </div>
+                            {item.details && (
+                              <p className="text-xs text-ink-muted line-clamp-2">
+                                {item.details}
+                              </p>
+                            )}
+                            <div className="text-[11px] text-ink-subtle">
+                              {getStatusLabel(item.status)}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

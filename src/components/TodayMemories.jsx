@@ -1,162 +1,308 @@
-import React, { useState } from 'react';
-import { Database, Clock, Filter, Trash2, Tag, Calendar, ExternalLink, CheckCircle } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import {
+  BookOpen,
+  Search,
+  Trash2,
+  Calendar,
+  ChevronDown,
+  X,
+} from 'lucide-react';
+import PageHeader from './ui/PageHeader';
+import EmptyState from './ui/EmptyState';
+import { getCategoryMeta, getStatusLabel } from '../utils/categoryMeta';
+
+function getDateGroupKey(timestamp) {
+  if (!timestamp) return 'unknown';
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return 'unknown';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function formatDateHeading(key) {
+  if (key === 'unknown') return 'Undated entries';
+  const now = new Date();
+  const todayKey = getDateGroupKey(now.toISOString());
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayKey = getDateGroupKey(yesterday.toISOString());
+
+  if (key === todayKey) return 'Today';
+  if (key === yesterdayKey) return 'Yesterday';
+
+  const [y, m, d] = key.split('-').map(Number);
+  const dateObj = new Date(y, m - 1, d);
+  return dateObj.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function formatTime(timestamp) {
+  if (!timestamp) return '';
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
 export default function TodayMemories({ memories, onDeleteMemory }) {
   const [selectedCategory, setSelectedCategory] = useState('all');
-
-  const filteredMemories = memories.filter(m => {
-    if (selectedCategory !== 'all' && m.category !== selectedCategory) return false;
-    return true;
-  });
+  const [searchTerm, setSearchTerm] = useState('');
+  const [expandedTranscripts, setExpandedTranscripts] = useState({});
+  const safeMemories = memories || [];
 
   const categories = [
-    { id: 'all', label: 'ALL RECORDS' },
-    { id: 'academics', label: 'CLASSES & LABS' },
-    { id: 'assignments', label: 'ASSIGNMENTS' },
-    { id: 'exams', label: 'EXAMS' },
-    { id: 'projects', label: 'PROJECTS & REPOS' },
-    { id: 'learning', label: 'LEARNINGS' },
-    { id: 'achievements', label: 'ACHIEVEMENTS' },
+    { id: 'all', label: 'All' },
+    { id: 'academics', label: 'Academics' },
+    { id: 'assignments', label: 'Assignments' },
+    { id: 'exams', label: 'Exams' },
+    { id: 'projects', label: 'Projects' },
+    { id: 'learning', label: 'Learning' },
+    { id: 'achievements', label: 'Achievements' },
+    { id: 'challenges', label: 'Challenges' },
   ];
 
   const categoryCount = (catId) => {
-    if (catId === 'all') return memories.length;
-    return memories.filter(m => m.category === catId).length;
+    if (catId === 'all') return safeMemories.length;
+    return safeMemories.filter((m) => m.category === catId).length;
+  };
+
+  const filteredMemories = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return (memories || [])
+      .filter((m) => {
+        if (selectedCategory !== 'all' && m.category !== selectedCategory) {
+          return false;
+        }
+        if (!q) return true;
+        const haystack = `${m.title || ''} ${m.subject || ''} ${m.details || ''} ${
+          m.originalText || ''
+        } ${m.category || ''}`.toLowerCase();
+        return haystack.includes(q);
+      })
+      .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+  }, [memories, selectedCategory, searchTerm]);
+
+  const groupedMemories = useMemo(() => {
+    const groups = [];
+    const map = new Map();
+
+    for (const item of filteredMemories) {
+      const key = getDateGroupKey(item.timestamp);
+      if (!map.has(key)) {
+        const entry = { key, label: formatDateHeading(key), items: [] };
+        map.set(key, entry);
+        groups.push(entry);
+      }
+      map.get(key).items.push(item);
+    }
+
+    return groups;
+  }, [filteredMemories]);
+
+  const toggleTranscript = (id) => {
+    setExpandedTranscripts((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="surface-card rounded-xl p-5 border border-[#202738]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-[11px] font-semibold text-indigo-400 tracking-wider">
-                HUMANCENTRIC OS // LEDGER 02
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#161c27] text-slate-400 border border-[#222a3d]">
-                PERSISTENT STORE
-              </span>
-            </div>
-            <h2 className="text-lg font-bold text-white tracking-tight">
-              Acoustic Memory Ledger
-            </h2>
-            <p className="text-xs text-[#7b8ca5] mt-0.5">
-              Verified, searchable repository of all academic conversations processed by KUBERA.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-center font-mono text-xs">
-            <div className="px-3 py-1.5 rounded-lg bg-[#111520] border border-[#1e2535] text-[#93a2b7]">
-              TOTAL LOGS: <span className="text-white font-bold">{memories.length}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Filter Toolbar */}
-        <div className="flex flex-wrap items-center gap-1.5 mt-4 pt-3 border-t border-[#181f2c]">
-          {categories.map((cat) => {
-            const count = categoryCount(cat.id);
-            const isSelected = selectedCategory === cat.id;
-            return (
+    <div className="space-y-7 animate-fade-in">
+      <PageHeader
+        eyebrow="Personal journal"
+        title="Memory Daybook"
+        description="Chronological record of classes, assignments, projects, learnings, and challenges saved from your conversations."
+        actions={
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Filter memories…"
+              aria-label="Filter memories"
+              className="w-full h-10 pl-9 pr-8 rounded-xl bg-surface border border-stone text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-cobalt"
+            />
+            {searchTerm && (
               <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`btn-tactile px-2.5 py-1 rounded text-[11px] font-mono flex items-center gap-1.5 transition-colors ${isSelected
-                  ? 'bg-[#1b2233] text-indigo-300 border border-[#313f59] font-medium'
-                  : 'bg-[#0f121a] hover:bg-[#141824] text-[#697a94] hover:text-[#cbd5e1] border border-[#1a2130]'
-                  }`}
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-subtle hover:text-ink"
               >
-                <span>{cat.label}</span>
-                <span className={`text-[10px] px-1 rounded ${isSelected ? 'bg-indigo-950 text-indigo-300' : 'bg-[#161b26] text-[#55647c]'
-                  }`}>
-                  {count}
-                </span>
+                <X className="w-3.5 h-3.5" />
               </button>
-            );
-          })}
-        </div>
+            )}
+          </div>
+        }
+      />
+
+      {/* Category Filter Strip */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {categories.map((cat) => {
+          const count = categoryCount(cat.id);
+          const isSelected = selectedCategory === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`hc-press px-3 py-1.5 rounded-full text-xs font-medium border inline-flex items-center gap-1.5 transition-colors ${
+                isSelected
+                  ? 'bg-ink text-surface border-ink'
+                  : 'bg-surface text-ink-muted border-stone hover:border-stone-strong hover:text-ink'
+              }`}
+            >
+              <span>{cat.label}</span>
+              <span
+                className={`font-mono text-[11px] ${
+                  isSelected ? 'text-surface/75' : 'text-ink-subtle'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Ledger Feed */}
-      {filteredMemories.length === 0 ? (
-        <div className="surface-base rounded-xl p-14 text-center border border-[#1b212f]">
-          <Database className="w-8 h-8 text-[#2c364c] mx-auto mb-2" />
-          <div className="font-mono text-xs text-[#73849e]">LEDGER EMPTY IN THIS CATEGORY</div>
-          <p className="text-[11px] text-[#516075] mt-1 max-w-sm mx-auto">
-            Log lectures, lab submissions, or hackathon sprints via Voice Station to populate this record view.
-          </p>
-        </div>
+      {/* Chronological Timeline */}
+      {groupedMemories.length === 0 ? (
+        <EmptyState
+          icon={BookOpen}
+          title={
+            searchTerm
+              ? 'No matching memories'
+              : 'Nothing recorded in this category yet'
+          }
+          description={
+            searchTerm
+              ? `No saved entries matched “${searchTerm}”. Try clearing your filter or switching categories.`
+              : 'Head to Voice Studio to capture a lecture, assignment, or reflection and it will appear here.'
+          }
+        />
       ) : (
-        <div className="surface-base rounded-xl border border-[#1c2230] divide-y divide-[#171d29] overflow-hidden">
-          {filteredMemories.map((item, index) => (
-            <div
-              key={item.id}
-              className="p-4 hover:bg-[#111520] transition-colors flex flex-col md:flex-row md:items-start justify-between gap-4 group"
-            >
-              {/* Left Column: Metadata Tags */}
-              <div className="w-full md:w-48 shrink-0 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase tracking-wider ${item.category === 'academics' ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/20' :
-                    item.category === 'assignments' ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20' :
-                      item.category === 'exams' ? 'bg-rose-500/10 text-rose-300 border border-rose-500/20' :
-                        item.category === 'projects' ? 'bg-indigo-500/10 text-indigo-300 border border-indigo-500/20' :
-                          item.category === 'achievements' ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20' :
-                            'bg-slate-700/30 text-slate-300'
-                    }`}>
-                    {item.type || item.category}
-                  </span>
-                </div>
-
-                <div className="font-mono text-[10px] text-[#63748e] flex items-center gap-1.5">
-                  <Clock className="w-3 h-3 text-[#4b5970]" />
-                  <span>{item.timestamp ? item.timestamp.replace('T', ' ').substring(0, 16) : 'TODAY'}</span>
-                </div>
-
-                <div className="text-[10px] font-mono">
-                  <span className={`px-1.5 py-0.2 rounded ${item.status === 'completed' ? 'text-emerald-400 bg-emerald-950/40 border border-emerald-800/30' :
-                    item.status === 'pending' ? 'text-amber-400 bg-amber-950/40 border border-amber-800/30' :
-                      'text-indigo-400 bg-indigo-950/40 border border-indigo-800/30'
-                    }`}>
-                    {item.status.toUpperCase()}
-                  </span>
-                </div>
+        <div className="space-y-8">
+          {groupedMemories.map((group) => (
+            <section key={group.key} className="space-y-3">
+              <div className="flex items-baseline justify-between border-b border-stone pb-2">
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  {group.label}
+                </h2>
+                <span className="text-xs text-ink-muted">
+                  {group.items.length} {group.items.length === 1 ? 'entry' : 'entries'}
+                </span>
               </div>
 
-              {/* Center Column: Title & Content */}
-              <div className="flex-1 space-y-1">
-                <h3 className="text-sm font-semibold text-white tracking-tight leading-snug">
-                  {item.title}
-                </h3>
-                {item.details && (
-                  <p className="text-xs text-[#899bb3] leading-relaxed">
-                    {item.details}
-                  </p>
-                )}
-                {item.originalText && (
-                  <div className="font-mono text-[10px] text-[#55657e] pt-1">
-                    PROVENANCE: "{item.originalText}"
-                  </div>
-                )}
-                {item.dueDate && (
-                  <div className="font-mono text-[11px] text-amber-400 flex items-center gap-1 pt-1">
-                    <Calendar className="w-3 h-3" />
-                    <span>TARGET DEADLINE: {item.dueDate}</span>
-                  </div>
-                )}
-              </div>
+              <div className="relative pl-5 sm:pl-6 border-l border-stone space-y-4">
+                {group.items.map((item) => {
+                  const meta = getCategoryMeta(item.category);
+                  const isExpanded = !!expandedTranscripts[item.id];
+                  const timeStr = formatTime(item.timestamp);
 
-              {/* Right Column: Actions */}
-              <div className="flex items-center gap-2 self-end md:self-start shrink-0">
-                <button
-                  onClick={() => onDeleteMemory(item.id)}
-                  className="btn-tactile p-1.5 rounded bg-[#131722] hover:bg-rose-950/40 border border-[#1e2638] hover:border-rose-900/60 text-[#5a6a84] hover:text-rose-400 transition-colors"
-                  title="Purge Record"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                  return (
+                    <article
+                      key={item.id}
+                      className="relative hc-surface rounded-2xl p-4 sm:p-5 group transition-shadow hover:shadow-lift"
+                    >
+                      {/* Timeline Node */}
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full border-2 border-canvas absolute -left-[25px] sm:-left-[29px] top-6 ${meta.dotClass}`}
+                        aria-hidden="true"
+                      />
+
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-2 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${meta.pillClass}`}
+                            >
+                              {item.type || meta.label}
+                            </span>
+
+                            {item.subject && (
+                              <span className="text-xs font-medium text-ink-muted">
+                                {item.subject}
+                              </span>
+                            )}
+
+                            {timeStr && (
+                              <span className="font-mono text-[11px] text-ink-subtle">
+                                {timeStr}
+                              </span>
+                            )}
+
+                            <span
+                              className={`text-xs font-medium ${
+                                item.status === 'completed'
+                                  ? 'text-botanical'
+                                  : item.status === 'pending'
+                                  ? 'text-coral-deep'
+                                  : 'text-cobalt'
+                              }`}
+                            >
+                              · {getStatusLabel(item.status)}
+                            </span>
+                          </div>
+
+                          <h3 className="text-[15px] sm:text-base font-semibold text-ink leading-snug">
+                            {item.title}
+                          </h3>
+
+                          {item.details && (
+                            <p className="text-sm text-ink-muted leading-relaxed">
+                              {item.details}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-4 pt-1">
+                            {item.dueDate && (
+                              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-coral-deep">
+                                <Calendar className="w-3.5 h-3.5" />
+                                Due {item.dueDate}
+                              </span>
+                            )}
+
+                            {item.originalText && (
+                              <button
+                                type="button"
+                                onClick={() => toggleTranscript(item.id)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink transition-colors"
+                              >
+                                <span>
+                                  {isExpanded ? 'Hide original speech' : 'View original speech'}
+                                </span>
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 transition-transform ${
+                                    isExpanded ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                            )}
+                          </div>
+
+                          {isExpanded && item.originalText && (
+                            <blockquote className="mt-2 p-3 rounded-xl bg-surface-subtle border border-stone text-xs text-ink-muted italic leading-relaxed animate-fade-in">
+                              “{item.originalText}”
+                            </blockquote>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMemory(item.id)}
+                          aria-label={`Delete ${item.title}`}
+                          title="Delete memory"
+                          className="p-2 rounded-xl text-ink-subtle hover:text-coral-deep hover:bg-coral-soft transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
-            </div>
+            </section>
           ))}
         </div>
       )}

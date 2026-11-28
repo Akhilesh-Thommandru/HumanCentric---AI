@@ -7,44 +7,61 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: {
-          50: '#f5f3ff',
-          100: '#ede9fe',
-          200: '#ddd6fe',
-          300: '#c4b5fd',
-          400: '#a78bfa',
-          500: '#8b5cf6',
-          600: '#7c3aed',
-          700: '#6d28d9',
-          800: '#5b21b6',
-          900: '#4c1d95',
-          950: '#2e1065',
+        canvas: '#F6F3EB',
+        surface: {
+          DEFAULT: '#FFFFFF',
+          muted: '#EEECE3',
+          subtle: '#FAF8F3',
         },
-        navy: {
-          800: '#0f172a',
-          900: '#0b0f19',
-          950: '#070a12',
-        }
+        ink: {
+          DEFAULT: '#222522',
+          muted: '#68675F',
+          subtle: '#8B8980',
+        },
+        cobalt: {
+          DEFAULT: '#315CDB',
+          soft: '#EBF0FC',
+          deep: '#2446AD',
+        },
+        coral: {
+          DEFAULT: '#F07855',
+          soft: '#FDEEE9',
+          deep: '#D45A37',
+        },
+        lime: {
+          DEFAULT: '#B7D66B',
+          soft: '#F2F7E4',
+          ink: '#3F5215',
+        },
+        botanical: {
+          DEFAULT: '#34785B',
+          soft: '#E8F3EE',
+        },
+        stone: {
+          DEFAULT: '#E3E0D6',
+          strong: '#CEC9BC',
+        },
+      },
+      fontFamily: {
+        display: ['Fraunces', 'Georgia', 'serif'],
+        sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      boxShadow: {
+        'soft': '0 1px 2px rgba(34, 37, 34, 0.04), 0 4px 14px rgba(34, 37, 34, 0.04)',
+        'lift': '0 4px 16px rgba(34, 37, 34, 0.07), 0 1px 3px rgba(34, 37, 34, 0.05)',
+        'sheet': '0 18px 48px rgba(34, 37, 34, 0.14)',
       },
       animation: {
-        'pulse-glow': 'pulseGlow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'ripple': 'ripple 1.5s cubic-bezier(0, 0.2, 0.8, 1) infinite',
-        'wave-bar': 'waveBar 1s ease-in-out infinite alternate',
+        'fade-in': 'fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'fadeIn': 'fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both',
       },
       keyframes: {
-        pulseGlow: {
-          '0%, 100%': { transform: 'scale(1)', boxShadow: '0 0 20px rgba(139, 92, 246, 0.4)' },
-          '50%': { transform: 'scale(1.06)', boxShadow: '0 0 35px rgba(139, 92, 246, 0.8)' },
+        fadeIn: {
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-        ripple: {
-          '0%': { transform: 'scale(0.95)', opacity: '1' },
-          '100%': { transform: 'scale(1.8)', opacity: '0' },
-        },
-        waveBar: {
-          '0%': { height: '15%' },
-          '100%': { height: '95%' }
-        }
-      }
+      },
     },
   },
   plugins: [],
