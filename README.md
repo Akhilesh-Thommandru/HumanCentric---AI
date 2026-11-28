@@ -81,5 +81,4 @@
 ## 🚀 Running the Application
 
 The application is running live:
-- At Vercel:https://humancentric-ai.vercel.app
-
+- At Vercel:humancentric-avtsmyusw-akhileshthommandru-4870.vercel.app
